@@ -953,6 +953,56 @@ def test_ap_vlan_wpa2_radius_mixed(dev, apdev):
         subprocess.call(['ifconfig', ifname, 'down'])
         subprocess.call(['ip', 'link', 'del', ifname])
 
+def check_brport_params(brname, ports):
+    """Verify hairpin_mode and multicast_to_unicast of all ports of a bridge"""
+    path = "/sys/class/net/%s/brif" % brname
+    vals = {}
+    for port in os.listdir(path):
+        for attr in ["hairpin_mode", "multicast_to_unicast"]:
+            with open(os.path.join(path, port, attr)) as f:
+                vals[(port, attr)] = f.read().strip()
+    logger.info("Ports of %s: %s" % (brname, str(vals)))
+    exp = {}
+    for port, val in ports.items():
+        for attr in ["hairpin_mode", "multicast_to_unicast"]:
+            exp[(port, attr)] = val
+    if vals != exp:
+        raise Exception("Unexpected bridge port parameters in %s: %s" %
+                        (brname, str(vals)))
+
+def test_ap_vlan_bridge_port_params(dev, apdev):
+    """AP VLAN and bridge port parameters of the VLAN interfaces"""
+    ap_vlan_iface_test_and_prepare_environ()
+    try:
+        params = hostapd.wpa2_eap_params(ssid="test-vlan")
+        params['dynamic_vlan'] = "1"
+        params["vlan_naming"] = "1"
+        params["vlan_tagged_interface"] = "stub0"
+        params["bridge_hairpin"] = "1"
+        params["bridge_multicast_to_unicast"] = "1"
+        hapd = hostapd.add_ap(apdev[0], params)
+
+        # Untagged VLAN 2 and tagged VLAN 1
+        dev[0].connect("test-vlan", key_mgmt="WPA-EAP", eap="PAX",
+                       identity="vlan12mixed",
+                       password_hex="0123456789abcdef0123456789abcdef",
+                       scan_freq="2412")
+        hapd.wait_sta()
+        ports = os.listdir("/sys/class/net/brstub0.2/brif")
+        wlan = [p for p in ports if p != "stub0.2"]
+        if len(wlan) != 1:
+            raise Exception("Unexpected ports of brstub0.2: " + str(ports))
+
+        # The parameters are not for the wired interface
+        check_brport_params("brstub0.2", {"stub0.2": "0", wlan[0]: "1"})
+        check_brport_params("brstub0.1",
+                            {"stub0.1": "0", wlan[0] + ".1": "1"})
+    finally:
+        dev[0].request("DISCONNECT")
+        dev[0].wait_disconnected()
+        hostapd.remove_bss(apdev[0])
+        subprocess.call(['ip', 'link', 'del', 'stub0'])
+
 def test_ap_vlan_reconnect(dev, apdev):
     """AP VLAN with WPA2-PSK connect, disconnect, connect"""
     filename = hostapd.acl_file(dev, apdev, 'hostapd.accept')

@@ -384,9 +384,13 @@ static int br_getnumports(const char *br_name)
 }
 
 
+/* tagged_interface is either the wired interface of the VLANs or, with wlan
+ * set, the AP_VLAN interface of a STA that uses tagged VLANs. Only the latter
+ * gets the bridge port parameters of the BSS: hairpin mode would send frames
+ * received from the wired interface back to it. */
 static void vlan_newlink_tagged(int vlan_naming, const char *tagged_interface,
 				const char *br_name, int vid,
-				struct hostapd_data *hapd)
+				struct hostapd_data *hapd, bool wlan)
 {
 	char vlan_ifname[IFNAMSIZ];
 	int clean;
@@ -408,8 +412,11 @@ static void vlan_newlink_tagged(int vlan_naming, const char *tagged_interface,
 	if (!vlan_add(tagged_interface, vid, vlan_ifname))
 		clean |= DVLAN_CLEAN_VLAN;
 
-	if (!br_addif(br_name, vlan_ifname))
+	ret = br_addif(br_name, vlan_ifname);
+	if (ret == 0)
 		clean |= DVLAN_CLEAN_VLAN_PORT;
+	if (ret >= 0 && wlan)
+		hostapd_set_br_port_params(hapd, vlan_ifname);
 
 	dyn_iface_get(hapd, vlan_ifname, clean);
 
@@ -454,7 +461,7 @@ static void vlan_get_bridge(const char *br_name, struct hostapd_data *hapd,
 
 	if (tagged_interface)
 		vlan_newlink_tagged(vlan_naming, tagged_interface, br_name,
-				    vid, hapd);
+				    vid, hapd, false);
 }
 
 
@@ -463,7 +470,7 @@ void vlan_newlink(const char *ifname, struct hostapd_data *hapd)
 	char br_name[IFNAMSIZ];
 	struct hostapd_vlan *vlan;
 	struct hostapd_data *vlan_bss = hapd;
-	int untagged, *tagged, i, notempty;
+	int untagged, *tagged, i, notempty, ret;
 
 	wpa_printf(MSG_DEBUG, "VLAN: vlan_newlink(%s)", ifname);
 
@@ -491,16 +498,23 @@ void vlan_newlink(const char *ifname, struct hostapd_data *hapd)
 
 	if (!notempty) {
 		/* Non-VLAN STA */
-		if (hapd->conf->bridge[0] &&
-		    !br_addif(hapd->conf->bridge, ifname))
-			vlan->clean |= DVLAN_CLEAN_WLAN_PORT;
+		if (hapd->conf->bridge[0]) {
+			ret = br_addif(hapd->conf->bridge, ifname);
+			if (ret == 0)
+				vlan->clean |= DVLAN_CLEAN_WLAN_PORT;
+			if (ret >= 0)
+				hostapd_set_br_port_params(hapd, ifname);
+		}
 	} else if (untagged > 0 && untagged <= MAX_VLAN_ID) {
 		vlan_bridge_name(br_name, hapd, vlan, untagged);
 
 		vlan_get_bridge(br_name, hapd, untagged);
 
-		if (!br_addif(br_name, ifname))
+		ret = br_addif(br_name, ifname);
+		if (ret == 0)
 			vlan->clean |= DVLAN_CLEAN_WLAN_PORT;
+		if (ret >= 0)
+			hostapd_set_br_port_params(hapd, ifname);
 	}
 
 	for (i = 0; i < MAX_NUM_TAGGED_VLAN && tagged[i]; i++) {
@@ -511,7 +525,7 @@ void vlan_newlink(const char *ifname, struct hostapd_data *hapd)
 		vlan_bridge_name(br_name, hapd, vlan, tagged[i]);
 		vlan_get_bridge(br_name, hapd, tagged[i]);
 		vlan_newlink_tagged(DYNAMIC_VLAN_NAMING_WITH_DEVICE,
-				    ifname, br_name, tagged[i], hapd);
+				    ifname, br_name, tagged[i], hapd, true);
 	}
 
 	ifconfig_up(ifname);

@@ -420,6 +420,22 @@ int hostapd_vlan_if_remove(struct hostapd_data *hapd, const char *ifname)
 }
 
 
+/* Set the explicitly configured bridge port parameters of the BSS on ifname,
+ * its own interface or that of one of its VLANs, which has to be in a bridge */
+void hostapd_set_br_port_params(struct hostapd_data *hapd, const char *ifname)
+{
+	/* multicast to unicast on bridge ports */
+	if (hapd->conf->bridge_multicast_to_unicast)
+		hostapd_drv_br_port_set_attr(hapd, ifname,
+					     DRV_BR_PORT_ATTR_MCAST2UCAST, 1);
+
+	/* hairpin mode */
+	if (hapd->conf->bridge_hairpin)
+		hostapd_drv_br_port_set_attr(hapd, ifname,
+					     DRV_BR_PORT_ATTR_HAIRPIN_MODE, 1);
+}
+
+
 int hostapd_set_wds_sta(struct hostapd_data *hapd, char *ifname_wds,
 			const u8 *addr, int ifname_id, int val)
 {
