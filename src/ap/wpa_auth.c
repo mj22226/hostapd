@@ -2835,7 +2835,7 @@ static void wpa_group_ensure_init(struct wpa_authenticator *wpa_auth,
 	if (group->first_sta_seen || first_sta_seen_mbssid)
 		return;
 
-	if (!first_sta_seen_mbssid && wpa_auth->conf.tx_bss_auth) {
+	if (!group->vlan_id && wpa_auth->conf.tx_bss_auth) {
 		struct wpa_group *tx_group =
 			wpa_auth->conf.tx_bss_auth->group;
 		tx_group->bigtk_set = false;
@@ -7831,6 +7831,8 @@ int wpa_auth_sta_set_vlan(struct wpa_state_machine *sm,
 		wpa_link_group_put(link);
 		if (group != wpa_auth->group)
 			link->group = group;
+		/* The STA gets the keys of this link, too */
+		wpa_group_ensure_init(wpa_auth, group);
 		return 0;
 	}
 #endif /* CONFIG_IEEE80211BE */
@@ -7848,6 +7850,10 @@ int wpa_auth_sta_set_vlan(struct wpa_state_machine *sm,
 	wpa_group_get(sm->wpa_auth, group);
 	wpa_group_put(sm->wpa_auth, sm->group);
 	sm->group = group;
+
+	/* AUTHENTICATION2 does this only for the group that the STA is in at
+	 * that time; with IEEE 802.1X, the VLAN is not yet known then. */
+	wpa_group_ensure_init(sm->wpa_auth, group);
 
 	return 0;
 }
