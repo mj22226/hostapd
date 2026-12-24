@@ -329,6 +329,53 @@ def test_ap_vlan_pqc_radius_eap_in_auth(dev, apdev):
 
     hwsim_utils.test_connectivity_iface(dev[0], hapd, "brvlan1")
 
+def test_ap_vlan_wpa2_radius_pmksa_caching(dev, apdev):
+    """AP VLAN and group traffic after another STA of the VLAN used PMKSA caching"""
+    params = hostapd.wpa2_eap_params(ssid="test-vlan")
+    params['dynamic_vlan'] = "1"
+    hapd = hostapd.add_ap(apdev[0], params)
+
+    for i in range(2):
+        dev[i].connect("test-vlan", key_mgmt="WPA-EAP", eap="PAX",
+                       identity="vlan1",
+                       password_hex="0123456789abcdef0123456789abcdef",
+                       scan_freq="2412")
+        hapd.wait_sta()
+        hwsim_utils.test_connectivity_iface(dev[i], hapd, "brvlan1")
+    dev[1].request("DISCONNECT")
+    dev[1].wait_disconnected()
+    hapd.wait_sta_disconnect()
+    dev[1].request("RECONNECT")
+    ev = dev[1].wait_event(["CTRL-EVENT-EAP-STARTED",
+                            "CTRL-EVENT-CONNECTED"], timeout=10)
+    if ev is None or "CTRL-EVENT-CONNECTED" not in ev:
+        raise Exception("PMKSA caching not used: " + str(ev))
+    hapd.wait_sta()
+    hwsim_utils.test_connectivity_iface(dev[1], hapd, "brvlan1")
+    hwsim_utils.test_connectivity_iface(dev[0], hapd, "brvlan1")
+
+def test_ap_vlan_wpa2_radius_reauth(dev, apdev):
+    """AP VLAN and group traffic after EAP reauthentication of another STA of the VLAN"""
+    params = hostapd.wpa2_eap_params(ssid="test-vlan")
+    params['dynamic_vlan'] = "1"
+    hapd = hostapd.add_ap(apdev[0], params)
+
+    for i in range(2):
+        dev[i].connect("test-vlan", key_mgmt="WPA-EAP", eap="PAX",
+                       identity="vlan1",
+                       password_hex="0123456789abcdef0123456789abcdef",
+                       scan_freq="2412")
+        hapd.wait_sta()
+        hwsim_utils.test_connectivity_iface(dev[i], hapd, "brvlan1")
+    dev[1].dump_monitor()
+    dev[1].request("REAUTHENTICATE")
+    ev = dev[1].wait_event(["WPA: Key negotiation completed"], timeout=5)
+    if ev is None:
+        raise Exception("EAP reauthentication not completed")
+    time.sleep(0.1)
+    hwsim_utils.test_connectivity_iface(dev[1], hapd, "brvlan1")
+    hwsim_utils.test_connectivity_iface(dev[0], hapd, "brvlan1")
+
 def test_ap_vlan_wpa2_radius_2(dev, apdev):
     """AP VLAN with WPA2-Enterprise and RADIUS EGRESS_VLANID attributes"""
     params = hostapd.wpa2_eap_params(ssid="test-vlan")

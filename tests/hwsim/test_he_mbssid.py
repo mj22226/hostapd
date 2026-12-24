@@ -11,6 +11,7 @@ logger = logging.getLogger()
 import hwsim_utils, hostapd
 from wpasupplicant import WpaSupplicant
 from utils import *
+from test_ap_ft import check_bigtk
 
 def mbssid_create_cfg_file(apdev, params, mbssid=1):
     hapd = hostapd.add_ap(apdev[0], {"ssid": "open"})
@@ -417,6 +418,57 @@ def test_he_ap_mbssid_beacon_prot_tx_then_non_tx(dev, apdev, params):
 def test_mbssid_beacon_prot_non_tx_then_tx(dev, apdev, params):
     """HE AP MBSSID beacon protection with Association on non-Tx BSS followed by Tx BSS"""
     run_mbssid_beacon_prot(dev, apdev, params, True)
+
+def test_he_ap_mbssid_eap_vlan_rekey(dev, apdev, params):
+    """HE AP MBSSID and the BIGTK when a BSS with an IEEE 802.1X STA in a VLAN rekeys"""
+    f, fname, ifname = mbssid_create_cfg_file(apdev, params)
+    psk_params = {"wpa": "2", "wpa_passphrase": "12345678",
+                  "wpa_pairwise": "CCMP", "wpa_key_mgmt": "WPA-PSK-SHA256",
+                  "ieee80211w": "2", "beacon_prot": "1"}
+    mbssid_write_bss_params(f, ifname, 0, psk_params)
+    eap_params = hostapd.radius_params()
+    eap_params.update({"wpa": "2", "wpa_pairwise": "CCMP", "ieee8021x": "1",
+                       "wpa_key_mgmt": "WPA-EAP-SHA256", "ieee80211w": "2",
+                       "beacon_prot": "1", "dynamic_vlan": "1"})
+    mbssid_write_bss_params(f, ifname, 1, eap_params)
+    for name in ["ieee8021x", "dynamic_vlan", "auth_server_addr",
+                 "auth_server_port", "auth_server_shared_secret"]:
+        f.write("%s=%s\n" % (name, eap_params[name]))
+    f.close()
+    mbssid_dump_config(fname)
+    conn = {"ieee80211w": "2", "beacon_prot": "1", "scan_freq": "2412"}
+
+    pid = None
+    try:
+        hapd, pid = mbssid_start_ap(dev, apdev, params, fname, ifname, None,
+                                    only_start_ap=True)
+        hapd1 = hostapd.Hostapd(ifname + "-1", bssidx=1)
+        dev[0].connect("bss-1", key_mgmt="WPA-EAP-SHA256", eap="GPSK",
+                       identity="gpsk-vlan1",
+                       password="abcdefghijklmnop0123456789abcdef", **conn)
+        hapd1.wait_sta()
+        if hapd1.get_sta(dev[0].own_addr()).get("vlan_id") != "1":
+            raise Exception("STA not in VLAN 1")
+        dev[1].connect("bss-0", psk="12345678", key_mgmt="WPA-PSK-SHA256",
+                       **conn)
+        hapd.wait_sta()
+        for i in range(2):
+            check_bigtk(dev[i], hapd)
+
+        dev[0].dump_monitor()
+        if "OK" not in hapd1.request("REKEY_GTK"):
+            raise Exception("REKEY_GTK failed")
+        if dev[0].wait_event(["Group rekeying completed"], timeout=5) is None:
+            raise Exception("Group rekey not completed")
+        for i in range(2):
+            check_bigtk(dev[i], hapd)
+
+        hapd1.close_ctrl()
+    finally:
+        if pid:
+            mbssid_stop_ap(hapd, pid)
+        subprocess.call(['ip', 'link', 'set', 'dev', apdev[0]['ifname'],
+                         'address', apdev[0]['bssid']])
 
 def run_mbssid_beacon_prot(dev, apdev, params, non_tx_first):
     check_sae_capab(dev[0])

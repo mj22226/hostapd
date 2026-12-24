@@ -6,6 +6,7 @@
 
 from remotehost import remote_compatible
 import binascii
+import glob
 import hashlib
 import os
 import time
@@ -1798,6 +1799,82 @@ def test_ap_ft_sae_ext_key_commit_after_accept(dev, apdev):
     run_ap_ft_sae_commit_after_accept(dev, apdev,
                                       [(SAE_COMMIT_19, None), ("6300", 77)],
                                       ext_key=True)
+
+def first_sta_vlan_aps(dev, apdev, params, eap=False):
+    """Two APs of a mobility domain with dev[0] and dev[1] in VLAN 1"""
+    dev[0].flush_scan_cache()
+    fname = os.path.join(params['logdir'], 'first_sta.accept')
+    with open(fname, 'w') as f:
+        for i in range(2):
+            f.write(dev[i].own_addr() + " 1\n")
+    aps = []
+    for i, ft_params in enumerate((ft_params1, ft_params2)):
+        conf = ft_params(ssid="test-ft", passphrase="12345678")
+        conf["ieee80211w"] = "2"
+        conf["beacon_prot"] = "1"
+        conf["dynamic_vlan"] = "1"
+        if eap:
+            conf["wpa_key_mgmt"] = "FT-EAP"
+            conf["ieee8021x"] = "1"
+            conf = dict(list(hostapd.radius_params().items()) +
+                        list(conf.items()))
+        else:
+            conf["accept_mac_file"] = fname
+        try:
+            aps.append(hostapd.add_ap(apdev[i], conf))
+        except Exception as e:
+            if "Failed to enable hostapd interface" in str(e):
+                raise HwsimSkip("Beacon protection not supported")
+            raise
+    return aps
+
+def get_bigtks(dev):
+    """The BIGTKs of a radio with their transmit counters"""
+    phy = dev.get_driver_status_field("phyname")
+    keys = {}
+    for path in glob.glob("/sys/kernel/debug/ieee80211/" + phy + "/keys/*"):
+        val = {}
+        for name in ["keyidx", "key", "tx_spec"]:
+            with open(os.path.join(path, name)) as f:
+                val[name] = f.read().strip()
+        if val["keyidx"] in ["6", "7"]:
+            keys[val["key"]] = val["tx_spec"]
+    return keys
+
+def check_bigtk(dev, hapd):
+    """Verify that the STA has the BIGTK that protects the Beacon frames"""
+    before = get_bigtks(hapd)
+    time.sleep(0.3)
+    used = [k for k, tx in get_bigtks(hapd).items() if before.get(k) != tx]
+    if len(used) != 1:
+        raise Exception("Could not find the BIGTK in use: %d" % len(used))
+    if used[0] not in get_bigtks(dev):
+        raise Exception(dev.ifname + " does not have the BIGTK in use")
+
+def test_ap_ft_eap_vlan_second_sta(dev, apdev, params):
+    """Group keys of the first STA in a VLAN when another one joins using FT"""
+    aps = first_sta_vlan_aps(dev, apdev, params, eap=True)
+    conn = {"key_mgmt": "FT-EAP", "proto": "WPA2", "eap": "GPSK",
+            "identity": "gpsk-vlan1",
+            "password": "abcdefghijklmnop0123456789abcdef",
+            "ieee80211w": "2", "beacon_prot": "1", "scan_freq": "2412"}
+
+    # The VLAN is known only after the start of the authentication
+    dev[1].connect("test-ft", bssid=aps[1].own_addr(), **conn)
+    aps[1].wait_sta()
+    hwsim_utils.test_connectivity_iface(dev[1], aps[1], "brvlan1")
+
+    dev[0].connect("test-ft", bssid=aps[0].own_addr(), **conn)
+    dev[0].set_network(0, "bssid", "any")
+    dev[0].scan_for_bss(aps[1].own_addr(), freq=2412)
+    dev[0].roam(aps[1].own_addr())
+    aps[1].wait_sta()
+    if aps[1].get_sta(dev[0].own_addr())["auth_alg"] != "2":
+        raise Exception("Expected FT authentication")
+    hwsim_utils.test_connectivity_iface(dev[0], aps[1], "brvlan1")
+    hwsim_utils.test_connectivity_iface(dev[1], aps[1], "brvlan1")
+    for i in range(2):
+        check_bigtk(dev[i], aps[1])
 
 def test_ap_ft_sae_pmksa_caching(dev, apdev):
     """WPA2-FT-SAE AP and PMKSA caching for initial mobility domain association"""
