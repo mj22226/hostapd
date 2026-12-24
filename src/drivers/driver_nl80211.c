@@ -13724,10 +13724,10 @@ static const char * drv_br_port_attr_str(enum drv_br_port_attr attr)
 }
 
 
-static int wpa_driver_br_port_set_attr(void *priv, enum drv_br_port_attr attr,
+static int wpa_driver_br_port_set_attr(void *priv, const char *ifname,
+				       enum drv_br_port_attr attr,
 				       unsigned int val)
 {
-	struct i802_bss *bss = priv;
 	char path[128];
 	const char *attr_txt;
 
@@ -13736,7 +13736,7 @@ static int wpa_driver_br_port_set_attr(void *priv, enum drv_br_port_attr attr,
 		return -EINVAL;
 
 	os_snprintf(path, sizeof(path), "/sys/class/net/%s/brport/%s",
-		    bss->ifname, attr_txt);
+		    ifname, attr_txt);
 
 	if (linux_write_system_file(path, val))
 		return -1;

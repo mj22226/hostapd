@@ -4879,12 +4879,15 @@ struct wpa_driver_ops {
 
 	/**
 	 * br_port_set_attr - Set a bridge port attribute
+	 * @priv: Private driver interface data
+	 * @ifname: Interface that is the bridge port, e.g., the interface of
+	 *	the BSS or the one of a VLAN
 	 * @attr: Bridge port attribute to set
 	 * @val: Value to be set
 	 * Returns: 0 on success, negative (<0) on failure
 	 */
-	int (*br_port_set_attr)(void *priv, enum drv_br_port_attr attr,
-				unsigned int val);
+	int (*br_port_set_attr)(void *priv, const char *ifname,
+				enum drv_br_port_attr attr, unsigned int val);
 
 	/**
 	 * br_port_set_attr - Set a bridge network parameter

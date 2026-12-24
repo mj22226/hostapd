@@ -353,13 +353,15 @@ static inline int hostapd_drv_br_delete_ip_neigh(struct hostapd_data *hapd,
 }
 
 static inline int hostapd_drv_br_port_set_attr(struct hostapd_data *hapd,
+					       const char *ifname,
 					       enum drv_br_port_attr attr,
 					       unsigned int val)
 {
 	if (hapd->driver == NULL || hapd->drv_priv == NULL ||
 	    hapd->driver->br_port_set_attr == NULL)
 		return -1;
-	return hapd->driver->br_port_set_attr(hapd->drv_priv, attr, val);
+	return hapd->driver->br_port_set_attr(hapd->drv_priv, ifname, attr,
+					      val);
 }
 
 static inline int hostapd_drv_br_set_net_param(struct hostapd_data *hapd,

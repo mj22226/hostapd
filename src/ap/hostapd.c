@@ -1876,12 +1876,14 @@ setup_mld:
 		/* multicast to unicast on bridge ports */
 		if (conf->bridge_multicast_to_unicast)
 			hostapd_drv_br_port_set_attr(
-				hapd, DRV_BR_PORT_ATTR_MCAST2UCAST, 1);
+				hapd, conf->iface, DRV_BR_PORT_ATTR_MCAST2UCAST,
+				1);
 
 		/* hairpin mode */
 		if (conf->bridge_hairpin)
 			hostapd_drv_br_port_set_attr(
-				hapd, DRV_BR_PORT_ATTR_HAIRPIN_MODE, 1);
+				hapd, conf->iface,
+				DRV_BR_PORT_ATTR_HAIRPIN_MODE, 1);
 	}
 
 	if (conf->proxy_arp) {
