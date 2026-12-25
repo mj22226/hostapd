@@ -99,6 +99,34 @@ def test_ap_vlan_file_open2(dev, apdev):
     if filename.startswith('/tmp/'):
         os.unlink(filename)
 
+def test_ap_vlan_file_disable_enable(dev, apdev):
+    """AP VLAN with vlan_file mapping after DISABLE and ENABLE"""
+    filename = hostapd.acl_file(dev, apdev, 'hostapd.accept2')
+    hostapd.send_file(apdev[0], filename, filename)
+    params = {"ssid": "test-vlan-open",
+              "dynamic_vlan": "1",
+              "vlan_file": "hostapd.vlan2",
+              "accept_mac_file": filename}
+    try:
+        hapd = hostapd.add_ap(apdev[0], params)
+        dev[2].connect("test-vlan-open", key_mgmt="NONE", scan_freq="2412")
+        hwsim_utils.test_connectivity_iface(dev[2], hapd, "hwsimbr3")
+
+        hapd.disable()
+        dev[2].wait_disconnected()
+        hapd.enable()
+        dev[2].wait_connected()
+        # VLAN 3 is again hwsimvlan3 in hwsimbr3, as vlan_file says, not a
+        # dynamic VLAN of the wildcard entry in a bridge of its own
+        if not os.path.exists("/sys/class/net/hwsimbr3/brif/hwsimvlan3"):
+            raise Exception("hwsimvlan3 not in hwsimbr3")
+        if os.path.exists("/sys/class/net/brvlan3"):
+            raise Exception("VLAN 3 in brvlan3")
+        hwsim_utils.test_connectivity_iface(dev[2], hapd, "hwsimbr3")
+    finally:
+        if filename.startswith('/tmp/'):
+            os.unlink(filename)
+
 def test_ap_vlan_file_parsing(dev, apdev, params):
     """hostapd vlan_file/mac_file parsing"""
     tmp = os.path.join(params['logdir'], 'ap_vlan_file_parsing.tmp')

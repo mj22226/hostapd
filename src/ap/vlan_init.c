@@ -113,9 +113,13 @@ static void vlan_dynamic_remove(struct hostapd_data *hapd,
 		next = vlan->next;
 
 #ifdef CONFIG_FULL_DYNAMIC_VLAN
-		/* vlan_dellink() takes care of cleanup and interface removal */
-		if (vlan->vlan_id != VLAN_ID_WILDCARD)
+		/* vlan_dellink() takes care of cleanup and interface removal.
+		 * A VLAN of vlan_file is only taken down: the next start (after
+		 * DISABLE, say) sets it up again. */
+		if (vlan->vlan_id != VLAN_ID_WILDCARD && vlan->dynamic_vlan)
 			vlan_dellink(vlan->ifname, hapd);
+		else if (vlan->vlan_id != VLAN_ID_WILDCARD)
+			vlan_unconfigure(hapd, vlan);
 #else /* CONFIG_FULL_DYNAMIC_VLAN */
 		if (vlan->vlan_id != VLAN_ID_WILDCARD &&
 		    vlan_if_remove(hapd, vlan)) {

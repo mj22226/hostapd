@@ -27,5 +27,6 @@ full_dynamic_vlan_init(struct hostapd_data *hapd);
 void full_dynamic_vlan_deinit(struct full_dynamic_vlan *priv);
 void vlan_newlink(const char *ifname, struct hostapd_data *hapd);
 void vlan_dellink(const char *ifname, struct hostapd_data *hapd);
+void vlan_unconfigure(struct hostapd_data *hapd, struct hostapd_vlan *vlan);
 
 #endif /* VLAN_UTIL_H */
