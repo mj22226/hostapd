@@ -838,6 +838,7 @@ def main():
     if other_reasons:
         print("Other skip reasons:", other_reasons)
 
+    memory_leak = False
     for i in range(num_servers):
         unknown = ""
         for line in vm[i]['out'].splitlines():
@@ -845,6 +846,8 @@ def main():
                 unknown += line + "\n"
         if unknown:
             print("\nVM %d - unexpected stdout output:\n%s" % (i + 1, unknown))
+            if "MEMLEAK" in unknown:
+                memory_leak = True
         if vm[i]['err']:
             print("\nVM %d - unexpected stderr output:\n%s\n" % (i + 1, vm[i]['err']))
 
@@ -875,6 +878,10 @@ def main():
     if failed:
         logger.info("Test run complete - failures found on first run; passed on retry")
         sys.exit(1)
+    if memory_leak:
+        print("Memory leak detected")
+        logger.info("Test run complete - no failures, but memory leak detected")
+        sys.exit(3)
     logger.info("Test run complete - no failures")
     sys.exit(0)
 
