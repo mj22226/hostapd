@@ -57,8 +57,9 @@
 #define PAIRING_SSID "516F9A020000"
 #define GROUP_SSID "DIRECT-ab"
 
-/* Leave room for the other elements in the 1500 octet buffers of PASN */
-#define MAX_PEER_IES 1000
+/* Size of the PASN frame buffers, i.e., these might not fit with the other
+ * elements */
+#define MAX_PEER_IES 1500
 
 #define CONF_GROUP_20		BIT(0)
 #define CONF_GO			BIT(1)
