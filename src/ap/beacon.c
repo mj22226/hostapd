@@ -1187,10 +1187,10 @@ static void hostapd_fill_probe_resp_ml_params(struct hostapd_data *hapd,
 	if (mld_id > 0) {
 		if (hapd == hostapd_mbssid_get_tx_bss(hapd)) {
 			hapd = hostapd_get_mbssid_bss_by_idx(hapd, mld_id);
-			if (!hapd) {
+			if (!hapd || !hapd->conf->mld_ap) {
 				wpa_printf(MSG_INFO,
 					   "Ignore Probe Request from " MACSTR
-					   " since no matched non-TX BSS found for MBSSID Index %d",
+					   " since no matching non-TX AP MLD found for MBSSID Index %d",
 					   MAC2STR(mgmt->sa), mld_id);
 				goto fail;
 			}
