@@ -719,9 +719,20 @@ int handle_auth_pasn_resp(struct pasn_data *pasn, const u8 *own_addr,
 	if (pasn->prepare_data_element && pasn->cb_ctx)
 		pasn->prepare_data_element(pasn->cb_ctx, peer_addr);
 
-	wpa_pasn_add_extra_ies(buf, pasn->extra_ies, pasn->extra_ies_len);
+	if (wpa_pasn_add_extra_ies(buf, pasn->extra_ies,
+				   pasn->extra_ies_len) < 0) {
+		wpa_printf(MSG_INFO,
+			   "PASN: No room for extra elements in frame 2");
+		goto fail;
+	}
 
 	wpa_add_supported_groups(buf, pasn->pasn_groups);
+
+	mic_len = pasn_mic_len(pasn->hash_alg);
+	if (wpabuf_tailroom(buf) < PASN_MLE_LEN + 2 + (size_t) mic_len) {
+		wpa_printf(MSG_INFO, "PASN: No room for MIC in frame 2");
+		goto fail;
+	}
 
 #ifdef CONFIG_ENC_ASSOC
 	if (pasn->auth_alg == WLAN_AUTH_EPPKE && pasn->is_ml_peer) {
@@ -736,7 +747,6 @@ int handle_auth_pasn_resp(struct pasn_data *pasn, const u8 *own_addr,
 #endif /* CONFIG_ENC_ASSOC */
 
 	/* Add the mic */
-	mic_len = pasn_mic_len(pasn->hash_alg);
 	wpabuf_put_u8(buf, WLAN_EID_MIC);
 	wpabuf_put_u8(buf, mic_len);
 	ptr = wpabuf_put(buf, mic_len);

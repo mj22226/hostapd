@@ -742,7 +742,14 @@ struct wpabuf * wpas_pasn_build_auth_1(struct pasn_data *pasn,
 	wpa_pasn_add_parameter_ie(buf, pasn->group, wrapped_data,
 				  pubkey, compressed, comeback, -1);
 
-	wpa_pasn_add_extra_ies(buf, pasn->extra_ies, pasn->extra_ies_len);
+	if (wpa_pasn_add_extra_ies(buf, pasn->extra_ies,
+				   pasn->extra_ies_len) < 0 ||
+	    wpabuf_tailroom(buf) < PASN_MLE_LEN +
+	    (pasn->security_profile ? wpabuf_len(pasn->security_profile) : 0)) {
+		wpa_printf(MSG_INFO,
+			   "PASN: No room for extra elements in frame 1");
+		goto fail;
+	}
 
 	if (pasn->security_profile)
 		wpabuf_put_buf(buf, pasn->security_profile);
@@ -842,12 +849,18 @@ struct wpabuf * wpas_pasn_build_auth_3(struct pasn_data *pasn, bool full_hdr)
 	if (pasn->prepare_data_element && pasn->cb_ctx)
 		pasn->prepare_data_element(pasn->cb_ctx, pasn->peer_addr);
 
-	wpa_pasn_add_extra_ies(buf, pasn->extra_ies, pasn->extra_ies_len);
+	mic_len = pasn_mic_len(pasn->hash_alg);
+	if (wpa_pasn_add_extra_ies(buf, pasn->extra_ies,
+				   pasn->extra_ies_len) < 0 ||
+	    wpabuf_tailroom(buf) < PASN_MLE_LEN + 2 + (size_t) mic_len) {
+		wpa_printf(MSG_INFO,
+			   "PASN: No room for extra elements and MIC in frame 3");
+		goto fail;
+	}
 
 	wpas_pasn_add_mle(pasn, buf);
 
 	/* Add the MIC */
-	mic_len = pasn_mic_len(pasn->hash_alg);
 	wpabuf_put_u8(buf, WLAN_EID_MIC);
 	wpabuf_put_u8(buf, mic_len);
 	ptr = wpabuf_put(buf, mic_len);

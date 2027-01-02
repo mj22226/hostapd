@@ -42,6 +42,9 @@ struct pasn_fils {
 	struct wpabuf *erp_resp;
 };
 
+/* Multi-Link element with only the MLD MAC address in EPPKE frames */
+#define PASN_MLE_LEN (3 + 2 + 1 + ETH_ALEN)
+
 struct pasn_data {
 	/* External modules access below variables using setter and getter
 	 * functions */
