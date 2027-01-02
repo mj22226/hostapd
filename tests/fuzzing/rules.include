@@ -7,6 +7,7 @@ ifdef LIBFUZZER
 CC ?= clang
 ifeq ($(CC),cc)
 CC = clang
+export CC
 endif
 #FUZZ_FLAGS ?= -fsanitize=fuzzer,address,signed-integer-overflow,unsigned-integer-overflow
 FUZZ_FLAGS ?= -fsanitize=fuzzer,address
